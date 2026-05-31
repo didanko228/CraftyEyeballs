@@ -71,7 +71,7 @@ public class ConnectThreadMixin {
             if (candidates.size() == 0) {
                 field_33738.execute(
                         () -> field_33738.setScreen(
-                                new DisconnectedScreen(field_2416.parent, field_2416.failureErrorMessage, ConnectScreen.BLOCKED_HOST_TEXT)
+                                new DisconnectedScreen(field_2416.parent, field_2416.failureErrorMessage, ConnectScreen.UNKNOWN_HOST_TEXT)
                         )
                 );
                 return;
@@ -154,7 +154,7 @@ public class ConnectThreadMixin {
                             inetSocketAddress.getHostName(),
                             inetSocketAddress.getPort(),
                             new ClientLoginNetworkHandler(
-                                    field_2416.connection, field_33738, field_40415, field_2416.parent, false, null, field_2416::setStatus
+                                    field_2416.connection, field_33738, field_40415, field_2416.parent, false, null, field_2416::setStatus, null
                             )
                     );
             field_2416.connection.send(new LoginHelloC2SPacket(field_33738.getSession().getUsername(), field_33738.getSession().getUuidOrNull()));
