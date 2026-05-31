@@ -25,14 +25,14 @@ import java.util.Optional;
 @Mixin(MultiplayerServerListPinger.class)
 public class MultiplayerServerListPingerMixin {
 
-    @Redirect(at = @At(value = "INVOKE", target = "Lnet/minecraft/client/network/AllowedAddressResolver;resolve(Lnet/minecraft/client/network/ServerAddress;)Ljava/util/Optional;"), method = "add(Lnet/minecraft/client/network/ServerInfo;Ljava/lang/Runnable;)V", allow = 1)
+    @Redirect(at = @At(value = "INVOKE", target = "Lnet/minecraft/client/network/AllowedAddressResolver;resolve(Lnet/minecraft/client/network/ServerAddress;)Ljava/util/Optional;"), method = "add(Lnet/minecraft/client/network/ServerInfo;Ljava/lang/Runnable;Ljava/lang/Runnable;)V", allow = 1)
     public Optional<Address> add(AllowedAddressResolver instance, ServerAddress address) {
         // prevent unnecessary lookup
         return Optional.empty();
     }
 
-    @Inject(method = "add(Lnet/minecraft/client/network/ServerInfo;Ljava/lang/Runnable;)V", at = @At(value = "INVOKE", target = "Ljava/util/Optional;isEmpty()Z", shift = At.Shift.BEFORE), locals = LocalCapture.CAPTURE_FAILHARD, cancellable = true)
-    public void injected(ServerInfo entry, Runnable saver, CallbackInfo ci, ServerAddress serverAddress, @Local LocalRef<Optional<InetSocketAddress>> ref) throws UnknownHostException {
+    @Inject(method = "add(Lnet/minecraft/client/network/ServerInfo;Ljava/lang/Runnable;Ljava/lang/Runnable;)V", at = @At(value = "INVOKE", target = "Ljava/util/Optional;isEmpty()Z", shift = At.Shift.BEFORE), locals = LocalCapture.CAPTURE_FAILHARD, cancellable = true)
+    public void injected(ServerInfo entry, Runnable saver, Runnable pingCallback, CallbackInfo ci, ServerAddress serverAddress, @Local LocalRef<Optional<InetSocketAddress>> ref) throws UnknownHostException {
         // we hijack the runnable to store ip addresses
         if (!(saver instanceof HappyEyeballRunnable her)) {
             ci.cancel();
@@ -42,7 +42,7 @@ public class MultiplayerServerListPingerMixin {
 
             if (resolved.address6() == null && resolved.address4() == null) {
                 // just give up at this point
-                that.showError(ConnectScreen.BLOCKED_HOST_TEXT, entry);
+                that.showError(ConnectScreen.UNKNOWN_HOST_TEXT, entry);
                 return;
             }
 
@@ -51,7 +51,7 @@ public class MultiplayerServerListPingerMixin {
 
             try {
                 if (resolved.address6() != null) {
-                    that.add(entry, new HappyEyeballRunnable(saver, new InetSocketAddress(resolved.address6(), resolved.port())));
+                    that.add(entry, new HappyEyeballRunnable(saver, new InetSocketAddress(resolved.address6(), resolved.port())), pingCallback);
                     return;
                 }
             } catch (Exception e) {
@@ -59,7 +59,7 @@ public class MultiplayerServerListPingerMixin {
             }
 
             if (resolved.address4() != null) {
-                that.add(entry, new HappyEyeballRunnable(saver, new InetSocketAddress(resolved.address4(), resolved.port())));
+                that.add(entry, new HappyEyeballRunnable(saver, new InetSocketAddress(resolved.address4(), resolved.port())), pingCallback);
                 return;
             }
 
