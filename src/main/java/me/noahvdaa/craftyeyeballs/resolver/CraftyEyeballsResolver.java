@@ -25,6 +25,7 @@ public final class CraftyEyeballsResolver {
     public static ResolvedServer resolve(ServerAddress in) {
         InetAddress[] addresses = getAllByName(in.getAddress());
         boolean allAddressesAllowed = Arrays.stream(addresses).allMatch((a) -> BLOCK_LIST_CHECKER.isAllowed(Address.create(new InetSocketAddress(a, in.getPort()))));
+        int srvPort = -1;
 
         if ((addresses.length == 0 || allAddressesAllowed) && BLOCK_LIST_CHECKER.isAllowed(in)) {
             // don't bother looking up a redirect if the address is an IP, there will never be a redirect!
@@ -33,19 +34,20 @@ public final class CraftyEyeballsResolver {
 
             if (optional.isPresent()) {
                 InetAddress[] srvAddresses = getAllByName(optional.get().getAddress());
-                boolean allSrvAddressesAllowed = Arrays.stream(srvAddresses).allMatch((a) -> BLOCK_LIST_CHECKER.isAllowed(Address.create(new InetSocketAddress(a, in.getPort()))));
+                srvPort = optional.get().getPort();
+                boolean allSrvAddressesAllowed = Arrays.stream(srvAddresses).allMatch((a) -> BLOCK_LIST_CHECKER.isAllowed(Address.create(new InetSocketAddress(a, optional.get().getPort()))));
                 if (allSrvAddressesAllowed) {
                     addresses = srvAddresses;
                 } else {
                     // blocked, return nothing.
-                    return new ResolvedServer(null, null, in.getPort());
+                    return new ResolvedServer(null, null, optional.get().getPort());
                 }
             }
 
             Inet4Address v4 = (Inet4Address) Arrays.stream(addresses).filter(a -> a instanceof Inet4Address).findAny().orElse(null);
             Inet6Address v6 = (Inet6Address) Arrays.stream(addresses).filter(a -> !(a instanceof Inet4Address)).findAny().orElse(null);
 
-            return new ResolvedServer(v4, v6, in.getPort());
+            return new ResolvedServer(v4, v6, srvPort == -1 ? in.getPort() : srvPort);
         } else {
             // blocked or no addresses, return nothing.
             return new ResolvedServer(null, null, in.getPort());
