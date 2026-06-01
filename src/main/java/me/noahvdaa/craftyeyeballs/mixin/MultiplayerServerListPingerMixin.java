@@ -51,7 +51,7 @@ public class MultiplayerServerListPingerMixin {
 
             try {
                 if (resolved.address6() != null) {
-                    that.add(entry, new HappyEyeballRunnable(saver, new InetSocketAddress(resolved.address6(), serverAddress.getPort())), pingCallback);
+                    that.add(entry, new HappyEyeballRunnable(saver, new InetSocketAddress(resolved.address6(), resolved.port())), pingCallback);
                     return;
                 }
             } catch (Exception e) {
@@ -59,7 +59,7 @@ public class MultiplayerServerListPingerMixin {
             }
 
             if (resolved.address4() != null) {
-                that.add(entry, new HappyEyeballRunnable(saver, new InetSocketAddress(resolved.address4(), serverAddress.getPort())), pingCallback);
+                that.add(entry, new HappyEyeballRunnable(saver, new InetSocketAddress(resolved.address4(), resolved.port())), pingCallback);
                 return;
             }
 
