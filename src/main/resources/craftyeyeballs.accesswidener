@@ -1,10 +1,10 @@
 accessWidener v2 named
 
-accessible field net/minecraft/client/gui/screen/multiplayer/ConnectScreen connectingCancelled Z
-accessible field net/minecraft/client/gui/screen/multiplayer/ConnectScreen connection Lnet/minecraft/network/ClientConnection;
-accessible field net/minecraft/client/gui/screen/multiplayer/ConnectScreen failureErrorMessage Lnet/minecraft/text/Text;
-accessible field net/minecraft/client/gui/screen/multiplayer/ConnectScreen future Lio/netty/channel/ChannelFuture;
-accessible field net/minecraft/client/gui/screen/multiplayer/ConnectScreen parent Lnet/minecraft/client/gui/screen/Screen;
+accessible field net/minecraft/client/gui/screens/ConnectScreen aborted Z
+accessible field net/minecraft/client/gui/screens/ConnectScreen connection Lnet/minecraft/network/Connection;
+accessible field net/minecraft/client/gui/screens/ConnectScreen connectFailedTitle Lnet/minecraft/network/chat/Component;
+#accessible field net/minecraft/client/gui/screens/ConnectScreen future Lio/netty/channel/ChannelFuture;
+accessible field net/minecraft/client/gui/screens/ConnectScreen parent Lnet/minecraft/client/gui/screens/Screen;
 
-accessible method net/minecraft/client/gui/screen/multiplayer/ConnectScreen setStatus (Lnet/minecraft/text/Text;)V
-accessible method net/minecraft/client/network/MultiplayerServerListPinger showError (Lnet/minecraft/text/Text;Lnet/minecraft/client/network/ServerInfo;)V
+accessible method net/minecraft/client/gui/screens/ConnectScreen updateStatus (Lnet/minecraft/network/chat/Component;)V
+accessible method net/minecraft/client/multiplayer/ServerStatusPinger onPingFailed (Lnet/minecraft/network/chat/Component;Lnet/minecraft/client/multiplayer/ServerData;)V

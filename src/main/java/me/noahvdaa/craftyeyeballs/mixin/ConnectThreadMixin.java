@@ -6,17 +6,17 @@ import io.netty.channel.ConnectTimeoutException;
 import me.noahvdaa.craftyeyeballs.CraftyEyeballs;
 import me.noahvdaa.craftyeyeballs.resolver.CraftyEyeballsResolver;
 import me.noahvdaa.craftyeyeballs.resolver.ResolvedServer;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.DisconnectedScreen;
-import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
-import net.minecraft.client.network.ClientLoginNetworkHandler;
-import net.minecraft.client.network.ServerAddress;
-import net.minecraft.client.network.ServerInfo;
-import net.minecraft.client.resource.server.ServerResourcePackManager;
-import net.minecraft.network.ClientConnection;
-import net.minecraft.network.NetworkSide;
-import net.minecraft.network.packet.c2s.login.LoginHelloC2SPacket;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.multiplayer.ClientHandshakePacketListenerImpl;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.resources.server.ServerPackManager;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.login.ServerboundHelloPacket;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
@@ -30,20 +30,20 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-@Mixin(targets = "net/minecraft/client/gui/screen/multiplayer/ConnectScreen$1")
+@Mixin(targets = "net/minecraft/client/gui/screens/ConnectScreen$1")
 public class ConnectThreadMixin {
 
     @Final
     @Shadow
-    ServerAddress field_33737;
+    ServerAddress val$hostAndPort;
 
     @Final
     @Shadow
-    MinecraftClient field_33738;
+    Minecraft val$minecraft;
 
     @Final
     @Shadow
-    ServerInfo field_40415;
+    ServerData val$server;
 
     @Final
     @Shadow
@@ -61,33 +61,33 @@ public class ConnectThreadMixin {
         InetSocketAddress inetSocketAddress = null;
 
         try {
-            if (field_2416.connectingCancelled) return;
+            if (field_2416.aborted) return;
 
-            ResolvedServer resolved = CraftyEyeballsResolver.resolve(field_33737);
+            ResolvedServer resolved = CraftyEyeballsResolver.resolve(val$hostAndPort);
             List<InetSocketAddress> candidates = resolved.candidates().stream()
                     .map((c) -> new InetSocketAddress(c, resolved.port())).toList();
-            if (field_2416.connectingCancelled) return;
+            if (field_2416.aborted) return;
 
             if (candidates.size() == 0) {
-                field_33738.execute(
-                        () -> field_33738.setScreen(
-                                new DisconnectedScreen(field_2416.parent, field_2416.failureErrorMessage, ConnectScreen.UNKNOWN_HOST_TEXT)
+                val$minecraft.execute(
+                        () -> val$minecraft.setScreen(
+                                new DisconnectedScreen(field_2416.parent, field_2416.connectFailedTitle, ConnectScreen.UNKNOWN_HOST_MESSAGE)
                         )
                 );
                 return;
             }
 
-            CompletableFuture<Pair<InetSocketAddress, ClientConnection>> ccFuture = new CompletableFuture<>();
+            CompletableFuture<Pair<InetSocketAddress, Connection>> ccFuture = new CompletableFuture<>();
             List<Future<?>> futures = new ArrayList<>();
             synchronized (field_2416) {
                 for (InetSocketAddress candidate : candidates) {
-                    if (field_2416.connectingCancelled) return;
+                    if (field_2416.aborted) return;
 
                     CraftyEyeballs.LOGGER.info("Attempting to connect to " + candidate + "...");
 
-                    ClientConnection cc = new ClientConnection(NetworkSide.CLIENTBOUND);
-                    cc.resetPacketSizeLog(field_33738.getDebugHud().getPacketSizeLog());
-                    ChannelFuture promise = ClientConnection.connect(candidate, field_33738.options.shouldUseNativeTransport(), cc);
+                    Connection cc = new Connection(PacketFlow.CLIENTBOUND);
+                    cc.setBandwidthLogger(val$minecraft.getDebugOverlay().getBandwidthLogger());
+                    ChannelFuture promise = Connection.connect(candidate, val$minecraft.options.useNativeTransport(), cc);
 
                     CompletableFuture<Void> sleepFuture = CompletableFuture.runAsync(() -> {
                         try {
@@ -123,11 +123,11 @@ public class ConnectThreadMixin {
                     }
                 }
             }
-            Pair<InetSocketAddress, ClientConnection> winner;
+            Pair<InetSocketAddress, Connection> winner;
             try {
                 winner = ccFuture.get((candidates.size() * CraftyEyeballs.NEXT_CANDIDATE_DELAY) + CraftyEyeballs.TIMEOUT_DELAY, TimeUnit.MILLISECONDS);
             } catch (Exception e) {
-                if (field_2416.connectingCancelled) return;
+                if (field_2416.aborted) return;
                 throw new ConnectTimeoutException("connection timed out: no candidates responded in time");
             } finally {
                 // clean up old futures
@@ -136,30 +136,30 @@ public class ConnectThreadMixin {
                 }
             }
             inetSocketAddress = winner.getFirst();
-            ClientConnection clientConnection = winner.getSecond();
+            Connection clientConnection = winner.getSecond();
 
             synchronized (field_2416) {
-                if (field_2416.connectingCancelled) {
-                    clientConnection.disconnect(ConnectScreen.ABORTED_TEXT);
+                if (field_2416.aborted) {
+                    clientConnection.disconnect(ConnectScreen.ABORT_CONNECTION);
                     return;
                 }
 
                 field_2416.connection = clientConnection;
-                field_33738.getServerResourcePackProvider()
-                        .init(clientConnection, field_40415 != null ? toAcceptanceStatus(field_40415.getResourcePackPolicy()) : ServerResourcePackManager.AcceptanceStatus.PENDING);
+                val$minecraft.getDownloadedPackSource()
+                        .configureForServerControl(clientConnection, val$server != null ? convertPackStatus(val$server.getResourcePackStatus()) : ServerPackManager.PackPromptStatus.PENDING);
             }
 
             field_2416.connection
-                    .connect(
+                    .initiateServerboundPlayConnection(
                             inetSocketAddress.getHostName(),
                             inetSocketAddress.getPort(),
-                            new ClientLoginNetworkHandler(
-                                    field_2416.connection, field_33738, field_40415, field_2416.parent, false, null, field_2416::setStatus, null
+                            new ClientHandshakePacketListenerImpl(
+                                    field_2416.connection, val$minecraft, val$server, field_2416.parent, false, null, field_2416::updateStatus, null
                             )
                     );
-            field_2416.connection.send(new LoginHelloC2SPacket(field_33738.getSession().getUsername(), field_33738.getSession().getUuidOrNull()));
+            field_2416.connection.send(new ServerboundHelloPacket(val$minecraft.getUser().getName(), val$minecraft.getUser().getProfileId()));
         } catch (Exception var9) {
-            if (field_2416.connectingCancelled) return;
+            if (field_2416.aborted) return;
 
             Throwable var5 = var9.getCause();
             Exception exception3;
@@ -175,12 +175,12 @@ public class ConnectThreadMixin {
                     : exception3.getMessage()
                     .replaceAll(inetSocketAddress.getHostName() + ":" + inetSocketAddress.getPort(), "")
                     .replaceAll(inetSocketAddress.toString(), "");
-            field_33738.execute(
-                    () -> field_33738.setScreen(
+            val$minecraft.execute(
+                    () -> val$minecraft.setScreen(
                             new DisconnectedScreen(
                                     field_2416.parent,
-                                    field_2416.failureErrorMessage,
-                                    Text.translatable("disconnect.genericReason", new Object[]{string})
+                                    field_2416.connectFailedTitle,
+                                    Component.translatable("disconnect.genericReason", new Object[]{string})
                             )
                     )
             );
@@ -188,7 +188,7 @@ public class ConnectThreadMixin {
     }
 
     @Shadow
-    private static ServerResourcePackManager.AcceptanceStatus toAcceptanceStatus(ServerInfo.ResourcePackPolicy policy) {
+    private static ServerPackManager.PackPromptStatus convertPackStatus(ServerData.ServerPackStatus policy) {
         return null;
     }
 
