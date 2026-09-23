@@ -153,8 +153,7 @@ public class ConnectThreadMixin {
 
             this$0.connection
                     .initiateServerboundPlayConnection(
-                            inetSocketAddress.getHostName(),
-                            inetSocketAddress.getPort(),
+                            val$hostAndPort.createConnectionDetails(inetSocketAddress),
                             new ClientHandshakePacketListenerImpl(
                                     this$0.connection,
                                     val$minecraft,
